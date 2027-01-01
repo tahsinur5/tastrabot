@@ -8,9 +8,11 @@ from trading_bot.adapters.prices.models import Quote
 from trading_bot.adapters.storage.store import Event, EventType, StockSettingsRow
 from trading_bot.config import Settings
 from trading_bot.services.price_poller import (
+    MAX_ERROR_BACKOFF_SECONDS,
     _build_dedupe_key,
     _decide_alert,
     _is_quiet_hours,
+    _next_error_backoff_seconds,
     _process_quote_alerts,
 )
 
@@ -179,6 +181,23 @@ def test_is_quiet_hours_handles_overnight_window() -> None:
         start_hhmm="22:00",
         end_hhmm="07:00",
     )
+
+
+def test_next_error_backoff_starts_at_poll_interval_and_doubles() -> None:
+    assert _next_error_backoff_seconds(base_seconds=300, consecutive_errors=1) == 300
+    assert _next_error_backoff_seconds(base_seconds=300, consecutive_errors=2) == 600
+    assert _next_error_backoff_seconds(base_seconds=300, consecutive_errors=3) == 1200
+
+
+def test_next_error_backoff_caps_at_maximum() -> None:
+    assert (
+        _next_error_backoff_seconds(base_seconds=300, consecutive_errors=20)
+        == MAX_ERROR_BACKOFF_SECONDS
+    )
+
+
+def test_next_error_backoff_handles_tiny_interval() -> None:
+    assert _next_error_backoff_seconds(base_seconds=0, consecutive_errors=0) == 1
 
 
 def test_is_quiet_hours_handles_same_day_window() -> None:

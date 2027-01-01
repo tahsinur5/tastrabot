@@ -15,6 +15,8 @@ from trading_bot.config import Settings
 from trading_bot.observability.health import HealthState
 from trading_bot.services.market_calendar import MarketWindow
 
+MAX_ERROR_BACKOFF_SECONDS = 3600
+
 
 @dataclass(frozen=True)
 class PollerProviders:
@@ -32,6 +34,7 @@ async def run_price_poller(
     logger = logging.getLogger("trading_bot.price_poller")
     window = MarketWindow(tz=settings.tz)
     notifier = _build_telegram_notifier(settings)
+    consecutive_errors = 0
 
     while True:
         try:
@@ -74,14 +77,32 @@ async def run_price_poller(
                     notify=notifier,
                     logger=logger,
                 )
+            consecutive_errors = 0
             await asyncio.sleep(
                 settings.degraded_poll_interval_seconds
                 if degraded
                 else settings.poll_interval_seconds
             )
         except Exception:
-            logger.exception("poller_error")
-            await asyncio.sleep(10)
+            consecutive_errors += 1
+            retry_in_seconds = _next_error_backoff_seconds(
+                base_seconds=settings.poll_interval_seconds,
+                consecutive_errors=consecutive_errors,
+            )
+            logger.exception(
+                "poller_error",
+                extra={
+                    "consecutive_errors": consecutive_errors,
+                    "retry_in_seconds": retry_in_seconds,
+                },
+            )
+            await asyncio.sleep(retry_in_seconds)
+
+
+def _next_error_backoff_seconds(*, base_seconds: int, consecutive_errors: int) -> int:
+    base = max(1, base_seconds)
+    exponent = max(0, consecutive_errors - 1)
+    return min(base * (2**exponent), MAX_ERROR_BACKOFF_SECONDS)
 
 
 def _get_enabled_symbols(store: Store) -> list[str]:
