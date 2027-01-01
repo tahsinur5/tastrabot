@@ -5,4 +5,4 @@
 - [x] Make the runtime fully local first (local SQLite storage, no cloud storage dependency).
 - [ ] Add cloud deployment (AWS EC2 + Supabase backend).
 - [ ] Add a lightweight local dashboard (on this PC) to show bot health, portfolio, recent events/alerts, and settings.
-- [ ] Register the Telegram command menu via `setMyCommands` on bot startup.
+- [x] Register the Telegram command menu via `setMyCommands` on bot startup.
