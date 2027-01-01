@@ -126,6 +126,32 @@ class SqliteStore(Store):
             for r in rows
         ]
 
+    def replace_portfolio(self, quantities: dict[str, float]) -> None:
+        normalized = {
+            _normalize_ticker(ticker): float(quantity)
+            for ticker, quantity in quantities.items()
+            if _normalize_ticker(ticker)
+        }
+        with self._connect() as conn:
+            existing = {
+                str(r["ticker"]).upper()
+                for r in conn.execute("SELECT ticker FROM portfolio").fetchall()
+            }
+            for ticker, quantity in normalized.items():
+                conn.execute(
+                    "INSERT INTO portfolio (ticker, quantity, enabled) "
+                    "VALUES (?, ?, 1) "
+                    "ON CONFLICT(ticker) DO UPDATE SET "
+                    "quantity = excluded.quantity, enabled = 1",
+                    (ticker, quantity),
+                )
+            stale = existing - normalized.keys()
+            for ticker in stale:
+                conn.execute(
+                    "UPDATE portfolio SET enabled = 0 WHERE ticker = ?",
+                    (ticker,),
+                )
+
     def list_wishlist(self) -> list[WishlistRow]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -142,6 +168,42 @@ class SqliteStore(Store):
             )
             for r in rows
         ]
+
+    def upsert_wishlist(
+        self,
+        ticker: str,
+        *,
+        target_price: float | None = None,
+        enabled: bool = True,
+    ) -> None:
+        t = _normalize_ticker(ticker)
+        if not t:
+            raise ValueError("ticker must not be empty")
+        with self._connect() as conn:
+            if target_price is None:
+                conn.execute(
+                    "INSERT INTO wishlist (ticker, target_price, enabled) "
+                    "VALUES (?, NULL, ?) "
+                    "ON CONFLICT(ticker) DO UPDATE SET enabled = excluded.enabled",
+                    (t, int(enabled)),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO wishlist (ticker, target_price, enabled) "
+                    "VALUES (?, ?, ?) "
+                    "ON CONFLICT(ticker) DO UPDATE SET "
+                    "target_price = excluded.target_price, "
+                    "enabled = excluded.enabled",
+                    (t, float(target_price), int(enabled)),
+                )
+
+    def remove_wishlist(self, ticker: str) -> bool:
+        t = _normalize_ticker(ticker)
+        if not t:
+            return False
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM wishlist WHERE ticker = ?", (t,))
+            return cursor.rowcount > 0
 
     def get_stock_settings(self, ticker: str) -> StockSettingsRow | None:
         t = ticker.upper()
@@ -260,6 +322,10 @@ class SqliteStore(Store):
             if "UNIQUE constraint failed" in str(e):
                 return False
             raise
+
+
+def _normalize_ticker(ticker: str) -> str:
+    return ticker.strip().upper()
 
 
 def _to_utc(dt: datetime) -> datetime:

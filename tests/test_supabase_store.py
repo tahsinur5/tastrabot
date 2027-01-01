@@ -141,6 +141,83 @@ def test_upsert_stock_settings_posts_json() -> None:
     assert payload["muted"] is True
 
 
+def test_replace_portfolio_upserts_and_disables_stale_tickers() -> None:
+    store = SupabaseStore(
+        supabase_url="https://example.supabase.co", service_role_key="k"
+    )
+    calls: list[dict[str, object]] = []
+
+    def fake_request(method, url, params=None, headers=None, content=None, **kwargs):
+        full_url = str(httpx.URL(url, params=params or {}))
+        calls.append(
+            {
+                "method": method,
+                "url": full_url,
+                "content": content,
+                "prefer": dict(headers or {}).get("Prefer"),
+            }
+        )
+        if method == "GET":
+            body = json.dumps([{"ticker": "OLD"}, {"ticker": "AAPL"}]).encode("utf-8")
+        else:
+            body = b""
+        return httpx.Response(
+            200, content=body, request=httpx.Request(method, full_url)
+        )
+
+    with patch("httpx.request", fake_request):
+        store.replace_portfolio({"aapl": 5.0})
+
+    assert calls[0]["method"] == "GET"
+    assert "rest/v1/portfolio" in calls[0]["url"]
+    upsert = calls[1]
+    assert upsert["method"] == "POST"
+    assert "on_conflict=ticker" in upsert["url"]
+    payload = json.loads(upsert["content"].decode("utf-8"))
+    assert payload == {"ticker": "AAPL", "quantity": 5.0, "enabled": True}
+    patch_call = calls[2]
+    assert patch_call["method"] == "PATCH"
+    assert "ticker=eq.OLD" in patch_call["url"]
+    assert json.loads(patch_call["content"].decode("utf-8")) == {"enabled": False}
+
+
+def test_wishlist_upsert_and_remove() -> None:
+    store = SupabaseStore(
+        supabase_url="https://example.supabase.co", service_role_key="k"
+    )
+    calls: list[dict[str, object]] = []
+
+    def fake_request(method, url, params=None, headers=None, content=None, **kwargs):
+        full_url = str(httpx.URL(url, params=params or {}))
+        calls.append(
+            {
+                "method": method,
+                "url": full_url,
+                "content": content,
+                "headers": _lower_headers(dict(headers or {})),
+            }
+        )
+        if method == "DELETE":
+            body = json.dumps([{"ticker": "NVDA"}]).encode("utf-8")
+        else:
+            body = b""
+        return httpx.Response(
+            200, content=body, request=httpx.Request(method, full_url)
+        )
+
+    with patch("httpx.request", fake_request):
+        store.upsert_wishlist("nvda", target_price=150.0)
+        removed = store.remove_wishlist("nvda")
+
+    assert calls[0]["method"] == "POST"
+    assert "on_conflict=ticker" in str(calls[0]["url"])
+    payload = json.loads(calls[0]["content"].decode("utf-8"))
+    assert payload == {"ticker": "NVDA", "enabled": True, "target_price": 150.0}
+    assert calls[1]["method"] == "DELETE"
+    assert "ticker=eq.NVDA" in str(calls[1]["url"])
+    assert removed is True
+
+
 def test_http_error_includes_body() -> None:
     store = SupabaseStore(
         supabase_url="https://example.supabase.co", service_role_key="k"

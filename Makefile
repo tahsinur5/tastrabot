@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help venv install hooks lint lint-fix format test digest precommit ci clean
+.PHONY: help venv install hooks lint lint-fix format test digest sync-ibkr precommit ci clean
 
 DIGEST_HOURS ?= 24
 
@@ -15,6 +15,7 @@ help:
 	@echo "  make test        - Run pytest"
 	@echo "  make digest      - Run one-off daily digest locally"
 	@echo "                     Usage: make digest DIGEST_HOURS=24"
+	@echo "  make sync-ibkr   - Sync portfolio positions from IBKR Flex"
 	@echo "  make precommit   - Run all pre-commit hooks"
 	@echo "  make ci          - Lint + test"
 	@echo "  make clean       - Remove local build artifacts"
@@ -42,6 +43,9 @@ test: install
 
 digest: install
 	./scripts/run_daily_digest.sh "$(DIGEST_HOURS)"
+
+sync-ibkr: install
+	./scripts/run_ibkr_sync.sh
 
 precommit: install
 	uv run pre-commit run --all-files

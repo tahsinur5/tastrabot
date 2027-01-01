@@ -80,6 +80,44 @@ def test_list_portfolio_and_wishlist(tmp_path) -> None:
     ]
 
 
+def test_replace_portfolio_upserts_and_disables_stale(store: SqliteStore) -> None:
+    store.replace_portfolio({"AAPL": 10.0, "NVDA": 2.0})
+    assert [(r.ticker, r.quantity) for r in store.list_portfolio()] == [
+        ("AAPL", 10.0),
+        ("NVDA", 2.0),
+    ]
+
+    store.replace_portfolio({"AAPL": 12.0, "MSFT": 3.0})
+    assert [(r.ticker, r.quantity) for r in store.list_portfolio()] == [
+        ("AAPL", 12.0),
+        ("MSFT", 3.0),
+    ]
+
+    store.replace_portfolio({})
+    assert store.list_portfolio() == []
+
+
+def test_wishlist_upsert_and_remove(store: SqliteStore) -> None:
+    store.upsert_wishlist("nvda")
+    assert [(r.ticker, r.target_price) for r in store.list_wishlist()] == [
+        ("NVDA", None)
+    ]
+
+    store.upsert_wishlist("NVDA", target_price=150.0)
+    assert [(r.ticker, r.target_price) for r in store.list_wishlist()] == [
+        ("NVDA", 150.0)
+    ]
+
+    store.upsert_wishlist("NVDA")
+    assert [(r.ticker, r.target_price) for r in store.list_wishlist()] == [
+        ("NVDA", 150.0)
+    ]
+
+    assert store.remove_wishlist("NVDA") is True
+    assert store.remove_wishlist("NVDA") is False
+    assert store.list_wishlist() == []
+
+
 def test_stock_settings_upsert_and_partial_update(store: SqliteStore) -> None:
     assert store.get_stock_settings("aapl") is None
 

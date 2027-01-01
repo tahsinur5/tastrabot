@@ -11,12 +11,25 @@ from trading_bot.observability.health import HealthState
 class _Store:
     def __init__(self) -> None:
         self.last = None
+        self.wishlist: dict[str, float | None] = {}
 
     def list_portfolio(self):
         return []
 
+    def replace_portfolio(self, quantities):
+        pass
+
     def list_wishlist(self):
         return []
+
+    def upsert_wishlist(self, ticker: str, *, target_price=None, enabled=True):
+        self.wishlist[ticker] = target_price
+
+    def remove_wishlist(self, ticker: str) -> bool:
+        if ticker in self.wishlist:
+            del self.wishlist[ticker]
+            return True
+        return False
 
     def get_stock_settings(self, ticker: str):
         return None
@@ -87,3 +100,35 @@ def test_digest_command_rejects_hours_above_cap() -> None:
     ctx = BotContext(store=store, health=HealthState(), telegram_chat_id="1")
     out = handle_command(ctx, "/digest 25")
     assert "<= 24" in out
+
+
+def test_watchlist_add_with_target() -> None:
+    store = _Store()
+    ctx = BotContext(store=store, health=HealthState(), telegram_chat_id="1")
+    out = handle_command(ctx, "/watchlist add nvda 150.5")
+    assert "Added NVDA" in out
+    assert store.wishlist == {"NVDA": 150.5}
+
+
+def test_watchlist_add_without_target_preserves_none() -> None:
+    store = _Store()
+    ctx = BotContext(store=store, health=HealthState(), telegram_chat_id="1")
+    out = handle_command(ctx, "/watchlist add nvda")
+    assert "Added NVDA" in out
+    assert store.wishlist == {"NVDA": None}
+
+
+def test_watchlist_add_rejects_invalid_target() -> None:
+    store = _Store()
+    ctx = BotContext(store=store, health=HealthState(), telegram_chat_id="1")
+    out = handle_command(ctx, "/watchlist add nvda abc")
+    assert "Target must be a number" in out
+    assert store.wishlist == {}
+
+
+def test_watchlist_remove_existing_and_missing() -> None:
+    store = _Store()
+    store.wishlist["NVDA"] = None
+    ctx = BotContext(store=store, health=HealthState(), telegram_chat_id="1")
+    assert "Removed NVDA" in handle_command(ctx, "/watchlist remove nvda")
+    assert "not in watchlist" in handle_command(ctx, "/watchlist remove NVDA")
