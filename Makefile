@@ -1,6 +1,8 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help venv install hooks lint lint-fix format test precommit ci clean
+.PHONY: help venv install hooks lint lint-fix format test digest precommit ci clean
+
+DIGEST_HOURS ?= 24
 
 help:
 	@echo "Targets:"
@@ -11,6 +13,8 @@ help:
 	@echo "  make lint-fix    - Run ruff with auto-fix"
 	@echo "  make format      - Run black formatter"
 	@echo "  make test        - Run pytest"
+	@echo "  make digest      - Run one-off daily digest locally"
+	@echo "                     Usage: make digest DIGEST_HOURS=24"
 	@echo "  make precommit   - Run all pre-commit hooks"
 	@echo "  make ci          - Lint + test"
 	@echo "  make clean       - Remove local build artifacts"
@@ -36,6 +40,9 @@ format: install
 test: install
 	uv run pytest
 
+digest: install
+	./scripts/run_daily_digest.sh "$(DIGEST_HOURS)"
+
 precommit: install
 	uv run pre-commit run --all-files
 
@@ -43,4 +50,3 @@ ci: lint test
 
 clean:
 	rm -rf .pytest_cache .ruff_cache build dist *.egg-info
-

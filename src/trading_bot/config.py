@@ -29,6 +29,9 @@ class Settings:
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
 
+    store_backend: str = "sqlite"  # "sqlite" | "supabase"
+    sqlite_path: str = "data/tastrabot.db"
+
     supabase_url: str | None = None
     supabase_secret_key: str | None = None
 
@@ -68,6 +71,10 @@ class Settings:
             ),
             telegram_bot_token=env.get("TELEGRAM_BOT_TOKEN") or None,
             telegram_chat_id=env.get("TELEGRAM_CHAT_ID") or None,
+            store_backend=(
+                env.get("STORE_BACKEND", cls.store_backend) or cls.store_backend
+            ).lower(),
+            sqlite_path=(env.get("SQLITE_PATH", cls.sqlite_path) or cls.sqlite_path),
             supabase_url=env.get("SUPABASE_URL") or None,
             supabase_secret_key=(
                 env.get("SUPABASE_SECRET_KEY")
@@ -102,6 +109,8 @@ def _setting_to_env(setting_name: str) -> str:
         "app_mode": "APP_MODE",
         "telegram_bot_token": "TELEGRAM_BOT_TOKEN",
         "telegram_chat_id": "TELEGRAM_CHAT_ID",
+        "store_backend": "STORE_BACKEND",
+        "sqlite_path": "SQLITE_PATH",
         "supabase_url": "SUPABASE_URL",
         "supabase_secret_key": "SUPABASE_SECRET_KEY",
         "finnhub_api_key": "FINNHUB_API_KEY",

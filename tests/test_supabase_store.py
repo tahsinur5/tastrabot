@@ -224,3 +224,41 @@ def test_try_mark_notification_sent_returns_false_on_conflict() -> None:
         )
 
     assert ok is False
+
+
+def test_list_events_builds_request_and_parses_rows() -> None:
+    store = SupabaseStore(
+        supabase_url="https://example.supabase.co", service_role_key="k"
+    )
+    since = datetime(2026, 3, 28, 0, 0, 0, tzinfo=UTC)
+    body = json.dumps(
+        [
+            {
+                "id": "11111111-1111-1111-1111-111111111111",
+                "ticker": "aapl",
+                "type": EventType.PRICE_MOVE.value,
+                "severity": 1,
+                "payload": {"direction": "UP", "pct_change": 2.3},
+                "event_time": datetime(2026, 3, 28, 14, 30, 0, tzinfo=UTC).isoformat(),
+            }
+        ]
+    ).encode("utf-8")
+    captured = {}
+
+    def fake_request(method, url, params=None, **kwargs):
+        captured["url"] = str(httpx.URL(url, params=params or {}))
+        captured["method"] = method
+        request = httpx.Request(method, captured["url"])
+        return httpx.Response(200, content=body, request=request)
+
+    with patch("httpx.request", fake_request):
+        events = store.list_events(since=since, limit=25)
+
+    assert captured["method"] == "GET"
+    assert "rest/v1/events" in captured["url"]
+    assert "event_time=gte." in captured["url"]
+    assert "order=event_time.desc" in captured["url"]
+    assert "limit=25" in captured["url"]
+    assert len(events) == 1
+    assert events[0].ticker == "AAPL"
+    assert events[0].type is EventType.PRICE_MOVE

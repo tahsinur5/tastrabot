@@ -5,13 +5,23 @@ import asyncio
 import logging
 from asyncio import Task
 
+from trading_bot.adapters.notify.telegram_client import TelegramClient
 from trading_bot.adapters.prices.finnhub_provider import FinnhubQuoteProvider
 from trading_bot.adapters.prices.yahoo_provider import YahooQuoteProvider
-from trading_bot.adapters.storage.supabase_store import SupabaseStore
+from trading_bot.adapters.storage.factory import (
+    VALID_STORE_BACKENDS,
+    build_store,
+)
+from trading_bot.adapters.storage.store import Store
 from trading_bot.commands.handlers import BotContext
 from trading_bot.config import Settings
 from trading_bot.observability.health import HealthState
 from trading_bot.observability.logging import configure_logging
+from trading_bot.services.daily_digest import (
+    MAX_DIGEST_LOOKBACK_HOURS,
+    DigestConfig,
+    build_digest_text,
+)
 from trading_bot.services.price_poller import PollerProviders, run_price_poller
 from trading_bot.services.telegram_bot import TelegramBotConfig, run_telegram_bot
 
@@ -19,7 +29,7 @@ from trading_bot.services.telegram_bot import TelegramBotConfig, run_telegram_bo
 async def _run_bot_runtime(
     *,
     settings: Settings,
-    store: SupabaseStore | None,
+    store: Store | None,
     health: HealthState,
 ) -> int:
     ctx = BotContext(
@@ -78,6 +88,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Validate settings and exit (no external calls).",
     )
+    parser.add_argument(
+        "--digest",
+        action="store_true",
+        help="Generate a one-off digest and send it to Telegram if configured.",
+    )
+    parser.add_argument(
+        "--digest-hours",
+        type=int,
+        default=24,
+        help="Lookback window in hours for --digest (default: 24).",
+    )
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -93,16 +114,64 @@ def main(argv: list[str] | None = None) -> int:
         },
     )
 
+    if settings.store_backend.strip().lower() not in VALID_STORE_BACKENDS:
+        logger.error(
+            "invalid_store_backend",
+            extra={"store_backend": settings.store_backend},
+        )
+        return 2
+
     if args.check:
-        logger.info("check_ok", extra={"degraded_mode": health.degraded_mode})
+        logger.info(
+            "check_ok",
+            extra={
+                "degraded_mode": health.degraded_mode,
+                "store_backend": settings.store_backend,
+            },
+        )
         return 0
 
-    store: SupabaseStore | None = None
-    if settings.supabase_url and settings.supabase_secret_key:
-        store = SupabaseStore(
-            supabase_url=settings.supabase_url,
-            service_role_key=settings.supabase_secret_key,
+    store: Store | None = build_store(settings)
+
+    if args.digest:
+        if args.digest_hours <= 0 or args.digest_hours > MAX_DIGEST_LOOKBACK_HOURS:
+            logger.error(
+                "invalid_digest_hours",
+                extra={
+                    "digest_hours": args.digest_hours,
+                    "max_digest_hours": MAX_DIGEST_LOOKBACK_HOURS,
+                },
+            )
+            return 2
+        if store is None:
+            logger.error(
+                "digest_requires_storage",
+                extra={
+                    "hint": (
+                        "Use STORE_BACKEND=sqlite or set "
+                        "SUPABASE_URL and SUPABASE_SECRET_KEY."
+                    )
+                },
+            )
+            return 2
+        digest = build_digest_text(
+            store=store,
+            config=DigestConfig(lookback_hours=args.digest_hours),
         )
+        if settings.telegram_bot_token and settings.telegram_chat_id:
+            client = TelegramClient(bot_token=settings.telegram_bot_token)
+            client.send_message(chat_id=settings.telegram_chat_id, text=digest)
+            logger.info(
+                "digest_sent",
+                extra={"lookback_hours": args.digest_hours, "target": "telegram"},
+            )
+            return 0
+        logger.info(
+            "digest_generated",
+            extra={"lookback_hours": args.digest_hours, "target": "logs"},
+        )
+        logger.info(digest)
+        return 0
 
     if settings.telegram_bot_token and settings.telegram_chat_id:
         return asyncio.run(
