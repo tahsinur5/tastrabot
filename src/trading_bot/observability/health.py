@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Lock
 
 
@@ -13,9 +13,8 @@ class HealthState:
     last_price_provider: str | None = None
 
     def mark_poll(self, *, provider: str, degraded: bool) -> None:
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         with self._lock:
             self.last_poll_at = now
             self.last_price_provider = provider
             self.degraded_mode = degraded
-

@@ -149,6 +149,18 @@ class SupabaseStore(Store):
             event_time=datetime.fromisoformat(str(stored["event_time"])),
         )
 
+    def list_events(self, *, since: datetime, limit: int = 500) -> list[Event]:
+        rows = self._get_json(
+            "rest/v1/events",
+            {
+                "select": "*",
+                "event_time": f"gte.{since.isoformat()}",
+                "order": "event_time.desc",
+                "limit": str(limit),
+            },
+        )
+        return [_row_to_event(r) for r in rows]
+
     def try_mark_notification_sent(
         self,
         *,
@@ -260,4 +272,15 @@ def _row_to_stock_settings(r: dict[str, Any]) -> StockSettingsRow:
         cooldown_minutes=int(r.get("cooldown_minutes") or 60),
         news_level=str(r.get("news_level") or "NORMAL"),
         muted=bool(r.get("muted") or False),
+    )
+
+
+def _row_to_event(r: dict[str, Any]) -> Event:
+    return Event(
+        id=UUID(str(r["id"])),
+        ticker=str(r["ticker"]).upper(),
+        type=EventType(str(r["type"])),
+        severity=int(r["severity"]),
+        payload=dict(r.get("payload") or {}),
+        event_time=datetime.fromisoformat(str(r["event_time"])),
     )

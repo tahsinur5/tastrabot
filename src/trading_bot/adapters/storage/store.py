@@ -80,6 +80,13 @@ class Store(Protocol):
         event_time: datetime | None = None,
     ) -> Event: ...
 
+    def list_events(
+        self,
+        *,
+        since: datetime,
+        limit: int = 500,
+    ) -> list[Event]: ...
+
     def try_mark_notification_sent(
         self,
         *,

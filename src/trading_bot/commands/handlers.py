@@ -4,6 +4,11 @@ from dataclasses import dataclass
 
 from trading_bot.adapters.storage.store import Store
 from trading_bot.observability.health import HealthState
+from trading_bot.services.daily_digest import (
+    MAX_DIGEST_LOOKBACK_HOURS,
+    DigestConfig,
+    build_digest_text,
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,8 @@ def handle_command(ctx: BotContext, text: str) -> str:
         return _set_alert(ctx, args)
     if cmd == "/mute":
         return _mute(ctx, args)
+    if cmd == "/digest":
+        return _digest(ctx, args)
 
     return _help_text()
 
@@ -53,6 +60,7 @@ def _help_text() -> str:
             "/setalert TICKER alert_pct huge_move_pct cooldown_minutes",
             "/mute TICKER on|off",
             "/mute all on|off",
+            "/digest [hours]",
             "/health — bot status",
         ]
     )
@@ -149,3 +157,23 @@ def _mute(ctx: BotContext, args: list[str]) -> str:
         return f"Global mute is now {'ON' if muted else 'OFF'}."
     ctx.store.upsert_stock_settings(ticker, muted=muted)
     return f"Muted {ticker} is now {'ON' if muted else 'OFF'}."
+
+
+def _digest(ctx: BotContext, args: list[str]) -> str:
+    assert ctx.store is not None
+    lookback_hours = 24
+    if args:
+        if len(args) != 1:
+            return "Usage: /digest [hours]"
+        try:
+            lookback_hours = int(args[0])
+        except ValueError:
+            return "Hours must be an integer (example: /digest 24)"
+        if lookback_hours <= 0:
+            return "Hours must be > 0"
+        if lookback_hours > MAX_DIGEST_LOOKBACK_HOURS:
+            return f"Hours must be <= {MAX_DIGEST_LOOKBACK_HOURS}"
+    return build_digest_text(
+        store=ctx.store,
+        config=DigestConfig(lookback_hours=lookback_hours),
+    )
