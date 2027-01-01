@@ -18,6 +18,18 @@ class BotContext:
     telegram_chat_id: str
 
 
+TELEGRAM_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("portfolio", "List enabled portfolio tickers"),
+    ("watchlist", "List enabled watchlist tickers"),
+    ("setstate", "Set ticker state: BUY, SELL, or WATCH"),
+    ("setalert", "Set alerts for a ticker"),
+    ("mute", "Mute or unmute a ticker, or all alerts"),
+    ("digest", "Generate a digest for recent events"),
+    ("health", "Show bot health status"),
+    ("help", "Show available commands"),
+)
+
+
 def handle_command(ctx: BotContext, text: str) -> str:
     parts = text.strip().split()
     if not parts:

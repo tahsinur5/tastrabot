@@ -5,13 +5,37 @@ import logging
 from dataclasses import dataclass
 
 from trading_bot.adapters.notify.telegram_client import TelegramClient
-from trading_bot.commands.handlers import BotContext, handle_command
+from trading_bot.commands.handlers import (
+    TELEGRAM_COMMANDS,
+    BotContext,
+    handle_command,
+)
 
 
 @dataclass(frozen=True)
 class TelegramBotConfig:
     bot_token: str
     chat_id: str
+
+
+async def _register_commands(
+    client: TelegramClient,
+    logger: logging.Logger,
+) -> None:
+    try:
+        await asyncio.to_thread(
+            client.set_my_commands,
+            commands=[
+                {"command": command, "description": description}
+                for command, description in TELEGRAM_COMMANDS
+            ],
+        )
+        logger.info(
+            "telegram_commands_registered",
+            extra={"count": len(TELEGRAM_COMMANDS)},
+        )
+    except Exception:
+        logger.exception("telegram_commands_registration_error")
 
 
 async def run_telegram_bot(
@@ -23,6 +47,8 @@ async def run_telegram_bot(
     logger = logging.getLogger("trading_bot.telegram")
     client = TelegramClient(bot_token=config.bot_token)
     offset: int | None = None
+
+    await _register_commands(client, logger)
 
     while True:
         try:

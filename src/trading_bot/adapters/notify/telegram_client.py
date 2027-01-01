@@ -47,6 +47,12 @@ class TelegramClient:
             },
         )
 
+    def set_my_commands(self, *, commands: list[dict[str, str]]) -> None:
+        self._post_form(
+            "setMyCommands",
+            {"commands": json.dumps(commands)},
+        )
+
     def _get_json(self, method: str, params: dict[str, str]) -> dict[str, Any]:
         url = self._base_url + method
         response = httpx.request("GET", url, params=params, timeout=60)
