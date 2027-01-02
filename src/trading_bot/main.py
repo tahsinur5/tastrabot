@@ -12,8 +12,13 @@ from trading_bot.adapters.storage.factory import (
     VALID_STORE_BACKENDS,
     build_store,
 )
-from trading_bot.adapters.storage.store import Store
+from trading_bot.adapters.storage.store import PortfolioHolding, Store
 from trading_bot.broker.flex import FlexClient, FlexConfig, FlexError
+from trading_bot.broker.trading212 import (
+    Trading212Client,
+    Trading212Config,
+    Trading212Error,
+)
 from trading_bot.commands.handlers import BotContext
 from trading_bot.config import Settings
 from trading_bot.observability.health import HealthState
@@ -24,6 +29,7 @@ from trading_bot.services.daily_digest import (
     build_digest_text,
 )
 from trading_bot.services.ibkr_portfolio_sync import sync_portfolio_from_ibkr
+from trading_bot.services.portfolio_sync import sync_portfolio
 from trading_bot.services.price_poller import PollerProviders, run_price_poller
 from trading_bot.services.telegram_bot import TelegramBotConfig, run_telegram_bot
 
@@ -106,6 +112,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Sync portfolio positions from IBKR Flex Web Service.",
     )
+    parser.add_argument(
+        "--sync-portfolio",
+        action="store_true",
+        help=(
+            "Sync portfolio positions from all configured brokers "
+            "(IBKR Flex + Trading 212)."
+        ),
+    )
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -178,6 +192,71 @@ def main(argv: list[str] | None = None) -> int:
             extra={"lookback_hours": args.digest_hours, "target": "logs"},
         )
         logger.info(digest)
+        return 0
+
+    if args.sync_portfolio:
+        if store is None:
+            logger.error(
+                "portfolio_sync_requires_storage",
+                extra={
+                    "hint": (
+                        "Use STORE_BACKEND=sqlite or set "
+                        "SUPABASE_URL and SUPABASE_SECRET_KEY."
+                    )
+                },
+            )
+            return 2
+        ibkr_configured = bool(settings.ibkr_flex_token and settings.ibkr_flex_query_id)
+        t212_configured = bool(settings.t212_api_key and settings.t212_api_secret)
+        if not ibkr_configured and not t212_configured:
+            logger.error(
+                "portfolio_sync_not_configured",
+                extra={
+                    "hint": (
+                        "Set IBKR_FLEX_TOKEN + IBKR_FLEX_QUERY_ID or "
+                        "T212_API_KEY + T212_API_SECRET."
+                    )
+                },
+            )
+            return 2
+
+        holdings_by_source: dict[str, list[PortfolioHolding]] = {}
+        if ibkr_configured:
+            ibkr_client = FlexClient(
+                FlexConfig(
+                    token=settings.ibkr_flex_token,
+                    query_id=settings.ibkr_flex_query_id,
+                )
+            )
+            try:
+                holdings_by_source["ibkr"] = ibkr_client.fetch_positions()
+            except FlexError as exc:
+                logger.error(
+                    "ibkr_portfolio_fetch_failed",
+                    extra={"error": str(exc)},
+                )
+                return 1
+        if t212_configured:
+            t212_client = Trading212Client(
+                Trading212Config(
+                    api_key=settings.t212_api_key,
+                    api_secret=settings.t212_api_secret,
+                    symbol_map=settings.t212_symbol_map,
+                )
+            )
+            try:
+                holdings_by_source["trading212"] = t212_client.fetch_positions()
+            except Trading212Error as exc:
+                logger.error(
+                    "trading212_portfolio_fetch_failed",
+                    extra={"error": str(exc)},
+                )
+                return 1
+        sync_portfolio(
+            store=store,
+            holdings_by_source=holdings_by_source,
+            logger=logger,
+        )
         return 0
 
     if args.sync_ibkr:

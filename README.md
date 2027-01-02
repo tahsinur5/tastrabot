@@ -66,11 +66,16 @@ use the cloud database instead. `SQLITE_PATH` overrides the database path.
 - `/watchlist add TICKER [target]` — add or update a ticker (optional target price)
 - `/watchlist remove TICKER` — remove a ticker
 
-### IBKR Flex portfolio sync (daily)
+### Portfolio sync (IBKR Flex + Trading 212)
 
-Portfolio positions are synced from an IBKR Activity Flex Query using the Flex
-Web Service. Watchlists are not available through Flex and remain managed via
-Telegram or the seed script.
+Portfolio positions are synced daily from all configured brokers and merged by
+ticker (quantities summed, average cost weighted). Watchlists remain managed
+via Telegram or the seed script.
+
+#### IBKR Flex setup
+
+Portfolio positions are fetched from an IBKR Activity Flex Query using the Flex
+Web Service. Watchlists are not available through Flex.
 
 One-time IBKR setup in Client Portal:
 
@@ -88,17 +93,38 @@ IBKR_FLEX_TOKEN=...
 IBKR_FLEX_QUERY_ID=...
 ```
 
-Run a sync manually:
+#### Trading 212 setup
+
+The Trading 212 Public API (beta) is available for Invest and Stocks ISA
+accounts. In the Trading 212 app open **Settings → API (Beta)**, generate an API
+key pair, and enable the portfolio read permission. Add the credentials to
+`.env`:
 
 ```bash
-make sync-ibkr
-# or
-scripts/run_ibkr_sync.sh
+T212_API_KEY=...
+T212_API_SECRET=...
 ```
 
-The sync replaces the enabled portfolio with current IBKR stock positions
+US tickers such as `AAPL_US_EQ` are mapped automatically to `AAPL`. For
+non-US instruments, map the T212 ticker to a Yahoo Finance symbol:
+
+```bash
+T212_SYMBOL_MAP=SPYLa_EQ=SPYL.AS,4GLDd_EQ=4GLD.DE
+```
+
+Run a combined sync manually:
+
+```bash
+make sync-portfolio
+# or
+scripts/run_portfolio_sync.sh
+```
+
+The sync replaces the enabled portfolio with current broker positions
 (quantity and average cost basis) and disables tickers no longer held. Stock
-settings and the watchlist are left untouched.
+settings and the watchlist are left untouched. If any configured broker fails,
+the whole sync aborts without modifying the stored portfolio. `make sync-ibkr`
+still syncs IBKR only.
 
 ### Run as launchd service (macOS)
 
@@ -107,8 +133,9 @@ settings and the watchlist are left untouched.
 ```
 
 This installs the main bot agent (`com.tastrabot.bot`, auto-restart) and the
-daily IBKR portfolio sync (`com.tastrabot.ibkr-sync`, runs at 23:30 local time
-so it lands after the US market close).
+daily portfolio sync (`com.tastrabot.portfolio-sync`, runs at 23:30 local time
+so it lands after the US market close). The installer also removes the old
+IBKR-only sync agent (`com.tastrabot.ibkr-sync`).
 Logs are written to `~/Library/Logs/tastrabot/`.
 
 ### Daily Digest (Local)
