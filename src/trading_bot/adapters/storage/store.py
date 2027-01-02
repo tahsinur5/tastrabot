@@ -12,6 +12,14 @@ class PortfolioRow:
     ticker: str
     quantity: float
     enabled: bool
+    avg_cost: float | None = None
+
+
+@dataclass(frozen=True)
+class PortfolioHolding:
+    ticker: str
+    quantity: float
+    avg_cost: float | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +62,7 @@ class Event:
 class Store(Protocol):
     def list_portfolio(self) -> list[PortfolioRow]: ...
 
-    def replace_portfolio(self, quantities: dict[str, float]) -> None: ...
+    def replace_portfolio(self, holdings: list[PortfolioHolding]) -> None: ...
 
     def list_wishlist(self) -> list[WishlistRow]: ...
 

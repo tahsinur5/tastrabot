@@ -76,7 +76,9 @@ One-time IBKR setup in Client Portal:
 
 1. Open **Performance & Reports → Flex Queries**.
 2. Create an **Activity Flex Query** with the **Open Positions** section
-   (Summary level is enough), XML format, and save it. Copy its **Query ID**.
+   (Summary level is enough). Enable fields **Symbol**, **Position**
+   (quantity), **Asset Class**, and **Cost Basis Price**, set XML format, and
+   save it. Copy its **Query ID**.
 3. Enable **Flex Web Service** and generate a token.
 
 Add the values to `.env`:
@@ -94,9 +96,9 @@ make sync-ibkr
 scripts/run_ibkr_sync.sh
 ```
 
-The sync replaces the enabled portfolio with current IBKR stock positions and
-disables tickers no longer held. Stock settings and the watchlist are left
-untouched.
+The sync replaces the enabled portfolio with current IBKR stock positions
+(quantity and average cost basis) and disables tickers no longer held. Stock
+settings and the watchlist are left untouched.
 
 ### Run as launchd service (macOS)
 

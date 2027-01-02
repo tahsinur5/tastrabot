@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from trading_bot.adapters.storage.sqlite_store import SqliteStore
-from trading_bot.adapters.storage.store import EventType
+from trading_bot.adapters.storage.store import EventType, PortfolioHolding
 
 
 @pytest.fixture
@@ -81,20 +81,53 @@ def test_list_portfolio_and_wishlist(tmp_path) -> None:
 
 
 def test_replace_portfolio_upserts_and_disables_stale(store: SqliteStore) -> None:
-    store.replace_portfolio({"AAPL": 10.0, "NVDA": 2.0})
-    assert [(r.ticker, r.quantity) for r in store.list_portfolio()] == [
-        ("AAPL", 10.0),
-        ("NVDA", 2.0),
+    store.replace_portfolio(
+        [
+            PortfolioHolding(ticker="AAPL", quantity=10.0, avg_cost=150.0),
+            PortfolioHolding(ticker="NVDA", quantity=2.0),
+        ]
+    )
+    assert [(r.ticker, r.quantity, r.avg_cost) for r in store.list_portfolio()] == [
+        ("AAPL", 10.0, 150.0),
+        ("NVDA", 2.0, None),
     ]
 
-    store.replace_portfolio({"AAPL": 12.0, "MSFT": 3.0})
-    assert [(r.ticker, r.quantity) for r in store.list_portfolio()] == [
-        ("AAPL", 12.0),
-        ("MSFT", 3.0),
+    store.replace_portfolio(
+        [
+            PortfolioHolding(ticker="AAPL", quantity=12.0),
+            PortfolioHolding(ticker="MSFT", quantity=3.0, avg_cost=300.0),
+        ]
+    )
+    assert [(r.ticker, r.quantity, r.avg_cost) for r in store.list_portfolio()] == [
+        ("AAPL", 12.0, 150.0),
+        ("MSFT", 3.0, 300.0),
     ]
 
-    store.replace_portfolio({})
+    store.replace_portfolio([])
     assert store.list_portfolio() == []
+
+
+def test_init_schema_adds_avg_cost_to_existing_portfolio(tmp_path) -> None:
+    db_path = tmp_path / "old.db"
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "CREATE TABLE portfolio ("
+            "ticker TEXT PRIMARY KEY, "
+            "quantity REAL NOT NULL DEFAULT 0, "
+            "enabled INTEGER NOT NULL DEFAULT 1, "
+            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    store = SqliteStore(path=str(db_path))
+    store.replace_portfolio(
+        [PortfolioHolding(ticker="AAPL", quantity=2.0, avg_cost=100.0)]
+    )
+    rows = store.list_portfolio()
+    assert rows[0].avg_cost == 100.0
 
 
 def test_wishlist_upsert_and_remove(store: SqliteStore) -> None:

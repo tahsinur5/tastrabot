@@ -7,7 +7,7 @@ from uuid import UUID
 
 import httpx
 
-from trading_bot.adapters.storage.store import EventType
+from trading_bot.adapters.storage.store import EventType, PortfolioHolding
 from trading_bot.adapters.storage.supabase_store import SupabaseHttpError, SupabaseStore
 
 
@@ -166,7 +166,9 @@ def test_replace_portfolio_upserts_and_disables_stale_tickers() -> None:
         )
 
     with patch("httpx.request", fake_request):
-        store.replace_portfolio({"aapl": 5.0})
+        store.replace_portfolio(
+            [PortfolioHolding(ticker="aapl", quantity=5.0, avg_cost=123.5)]
+        )
 
     assert calls[0]["method"] == "GET"
     assert "rest/v1/portfolio" in calls[0]["url"]
@@ -174,7 +176,12 @@ def test_replace_portfolio_upserts_and_disables_stale_tickers() -> None:
     assert upsert["method"] == "POST"
     assert "on_conflict=ticker" in upsert["url"]
     payload = json.loads(upsert["content"].decode("utf-8"))
-    assert payload == {"ticker": "AAPL", "quantity": 5.0, "enabled": True}
+    assert payload == {
+        "ticker": "AAPL",
+        "quantity": 5.0,
+        "enabled": True,
+        "avg_cost": 123.5,
+    }
     patch_call = calls[2]
     assert patch_call["method"] == "PATCH"
     assert "ticker=eq.OLD" in patch_call["url"]

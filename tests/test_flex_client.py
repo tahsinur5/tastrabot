@@ -6,6 +6,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from trading_bot.adapters.storage.store import PortfolioHolding
 from trading_bot.broker.flex import (
     FlexClient,
     FlexConfig,
@@ -34,9 +35,9 @@ _STATEMENT = b"""<?xml version="1.0" encoding="UTF-8"?>
   <FlexStatements count="1">
     <FlexStatement accountId="U1234567">
       <OpenPositions>
-        <OpenPosition symbol="AAPL" assetCategory="STK" position="10" levelOfDetail="SUMMARY" />
-        <OpenPosition symbol="NVDA" assetCategory="STK" position="2.5" levelOfDetail="LOT" />
-        <OpenPosition symbol="NVDA" assetCategory="STK" position="1.5" levelOfDetail="LOT" />
+        <OpenPosition symbol="AAPL" assetCategory="STK" position="10" costBasisPrice="150.25" levelOfDetail="SUMMARY" />
+        <OpenPosition symbol="NVDA" assetCategory="STK" position="2.5" costBasisPrice="100" levelOfDetail="LOT" />
+        <OpenPosition symbol="NVDA" assetCategory="STK" position="1.5" costBasisPrice="200" levelOfDetail="LOT" />
         <OpenPosition symbol="MSFT" assetCategory="OPT" position="1" />
         <OpenPosition symbol="TSLA" assetCategory="STK" position="0" />
       </OpenPositions>
@@ -47,7 +48,22 @@ _STATEMENT = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 
 def test_parse_open_positions_prefers_summary_and_sums_lots() -> None:
-    assert parse_open_positions(_STATEMENT) == {"AAPL": 10.0, "NVDA": 4.0}
+    assert parse_open_positions(_STATEMENT) == [
+        PortfolioHolding(ticker="AAPL", quantity=10.0, avg_cost=150.25),
+        PortfolioHolding(ticker="NVDA", quantity=4.0, avg_cost=137.5),
+    ]
+
+
+def test_parse_open_positions_uses_cost_basis_money_fallback() -> None:
+    xml = b"""<FlexQueryResponse><FlexStatements><FlexStatement>
+      <OpenPositions>
+        <OpenPosition symbol="AAPL" assetCategory="STK" position="4"
+          costBasisMoney="640" levelOfDetail="SUMMARY" />
+      </OpenPositions>
+    </FlexStatement></FlexStatements></FlexQueryResponse>"""
+    assert parse_open_positions(xml) == [
+        PortfolioHolding(ticker="AAPL", quantity=4.0, avg_cost=160.0)
+    ]
 
 
 def test_parse_open_positions_requires_open_positions_section() -> None:
@@ -80,7 +96,10 @@ def test_fetch_positions_polls_until_ready() -> None:
         client = FlexClient(config, sleep=sleeps.append)
         positions = client.fetch_positions()
 
-    assert positions == {"AAPL": 10.0, "NVDA": 4.0}
+    assert positions == [
+        PortfolioHolding(ticker="AAPL", quantity=10.0, avg_cost=150.25),
+        PortfolioHolding(ticker="NVDA", quantity=4.0, avg_cost=137.5),
+    ]
     assert sleeps == [7.0]
     assert captured[0][1] == {"t": "secret-token", "q": "999", "v": "3"}
     assert captured[0][2]["User-Agent"] == "tastrabot/1.0"
@@ -113,4 +132,6 @@ def test_parse_open_positions_handles_xml_namespace() -> None:
         position="3",
     )
     xml = ET.tostring(statement)
-    assert parse_open_positions(xml) == {"AAPL": 3.0}
+    assert parse_open_positions(xml) == [
+        PortfolioHolding(ticker="AAPL", quantity=3.0, avg_cost=None)
+    ]

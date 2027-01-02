@@ -104,7 +104,10 @@ def _portfolio_text(ctx: BotContext) -> str:
         state = settings.state if settings else "WATCH"
         muted = settings.muted if settings else False
         muted_str = " (muted)" if muted else ""
-        lines.append(f"- {r.ticker}: qty={r.quantity:g}, state={state}{muted_str}")
+        cost_str = f", avg_cost={r.avg_cost:g}" if r.avg_cost is not None else ""
+        lines.append(
+            f"- {r.ticker}: qty={r.quantity:g}{cost_str}, " f"state={state}{muted_str}"
+        )
     return "\n".join(lines)
 
 

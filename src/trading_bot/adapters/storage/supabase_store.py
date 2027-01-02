@@ -11,6 +11,7 @@ import httpx
 from trading_bot.adapters.storage.store import (
     Event,
     EventType,
+    PortfolioHolding,
     PortfolioRow,
     StockSettingsRow,
     Store,
@@ -33,7 +34,7 @@ class SupabaseStore(Store):
         rows = self._get_json(
             "rest/v1/portfolio",
             {
-                "select": "ticker,quantity,enabled",
+                "select": "ticker,quantity,avg_cost,enabled",
                 "enabled": "eq.true",
                 "order": "ticker.asc",
             },
@@ -43,23 +44,33 @@ class SupabaseStore(Store):
                 ticker=str(r["ticker"]).upper(),
                 quantity=float(r.get("quantity") or 0),
                 enabled=bool(r.get("enabled", True)),
+                avg_cost=(
+                    None if r.get("avg_cost") is None else float(r.get("avg_cost"))
+                ),
             )
             for r in rows
         ]
 
-    def replace_portfolio(self, quantities: dict[str, float]) -> None:
+    def replace_portfolio(self, holdings: list[PortfolioHolding]) -> None:
         normalized = {
-            _normalize_ticker(ticker): float(quantity)
-            for ticker, quantity in quantities.items()
-            if _normalize_ticker(ticker)
+            _normalize_ticker(holding.ticker): holding
+            for holding in holdings
+            if _normalize_ticker(holding.ticker)
         }
         existing_rows = self._get_json("rest/v1/portfolio", {"select": "ticker"})
         existing = {str(r["ticker"]).upper() for r in existing_rows}
-        for ticker, quantity in normalized.items():
+        for ticker, holding in normalized.items():
+            payload: dict[str, Any] = {
+                "ticker": ticker,
+                "quantity": float(holding.quantity),
+                "enabled": True,
+            }
+            if holding.avg_cost is not None:
+                payload["avg_cost"] = float(holding.avg_cost)
             self._send_json(
                 method="POST",
                 path="rest/v1/portfolio",
-                payload={"ticker": ticker, "quantity": quantity, "enabled": True},
+                payload=payload,
                 query={"on_conflict": "ticker"},
                 prefer="resolution=merge-duplicates,return=minimal",
             )
