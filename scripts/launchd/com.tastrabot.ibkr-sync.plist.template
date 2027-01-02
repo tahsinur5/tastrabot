@@ -14,9 +14,9 @@
   <key>StartCalendarInterval</key>
   <dict>
     <key>Hour</key>
-    <integer>0</integer>
+    <integer>23</integer>
     <key>Minute</key>
-    <integer>15</integer>
+    <integer>30</integer>
   </dict>
   <key>StandardOutPath</key>
   <string>__LOG_DIR__/ibkr-sync.out.log</string>
