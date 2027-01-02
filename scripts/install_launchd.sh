@@ -33,5 +33,5 @@ install_agent \
   "$ROOT_DIR/scripts/launchd/$SYNC_LABEL.plist.template"
 
 echo "Installed and started $BOT_LABEL"
-echo "Installed $SYNC_LABEL (runs daily at 00:15 local time, after US close)"
+echo "Installed $SYNC_LABEL (runs daily at 23:30 local time, after US close)"
 echo "Logs: $LOG_DIR/bot.out.log, $LOG_DIR/bot.err.log, $LOG_DIR/ibkr-sync.*.log"
