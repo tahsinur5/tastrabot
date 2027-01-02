@@ -55,20 +55,27 @@ class TelegramClient:
 
     def _get_json(self, method: str, params: dict[str, str]) -> dict[str, Any]:
         url = self._base_url + method
-        response = httpx.request("GET", url, params=params, timeout=60)
-        response.raise_for_status()
-        raw = response.content
-        decoded = json.loads(raw.decode("utf-8")) if raw else {}
-        if not isinstance(decoded, dict):
-            raise TypeError("Unexpected Telegram response type")
-        if decoded.get("ok") is not True:
-            raise RuntimeError(f"Telegram API error: {decoded}")
-        return decoded
+        try:
+            response = httpx.request("GET", url, params=params, timeout=60)
+        except httpx.HTTPError as exc:
+            raise RuntimeError(
+                f"Telegram API request failed: {type(exc).__name__}"
+            ) from None
+        return self._decode_response(response)
 
     def _post_form(self, method: str, form: dict[str, str]) -> dict[str, Any]:
         url = self._base_url + method
-        response = httpx.request("POST", url, data=form, timeout=60)
-        response.raise_for_status()
+        try:
+            response = httpx.request("POST", url, data=form, timeout=60)
+        except httpx.HTTPError as exc:
+            raise RuntimeError(
+                f"Telegram API request failed: {type(exc).__name__}"
+            ) from None
+        return self._decode_response(response)
+
+    def _decode_response(self, response: httpx.Response) -> dict[str, Any]:
+        if response.status_code >= 400:
+            raise RuntimeError(f"Telegram API returned HTTP {response.status_code}")
         raw = response.content
         decoded = json.loads(raw.decode("utf-8")) if raw else {}
         if not isinstance(decoded, dict):
