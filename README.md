@@ -107,7 +107,8 @@ settings and the watchlist are left untouched.
 ```
 
 This installs the main bot agent (`com.tastrabot.bot`, auto-restart) and the
-daily IBKR portfolio sync (`com.tastrabot.ibkr-sync`, runs at 18:15 local time).
+daily IBKR portfolio sync (`com.tastrabot.ibkr-sync`, runs at 00:15 local time
+so it lands after the US market close).
 Logs are written to `~/Library/Logs/tastrabot/`.
 
 ### Daily Digest (Local)
