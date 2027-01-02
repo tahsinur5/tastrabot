@@ -60,12 +60,55 @@ Inspect current rows without changing anything:
 Set `STORE_BACKEND=supabase` (with `SUPABASE_URL` and `SUPABASE_SECRET_KEY`) to
 use the cloud database instead. `SQLITE_PATH` overrides the database path.
 
+### Telegram watchlist commands
+
+- `/watchlist` — list watchlist tickers
+- `/watchlist add TICKER [target]` — add or update a ticker (optional target price)
+- `/watchlist remove TICKER` — remove a ticker
+
+### IBKR Flex portfolio sync (daily)
+
+Portfolio positions are synced from an IBKR Activity Flex Query using the Flex
+Web Service. Watchlists are not available through Flex and remain managed via
+Telegram or the seed script.
+
+One-time IBKR setup in Client Portal:
+
+1. Open **Performance & Reports → Flex Queries**.
+2. Create an **Activity Flex Query** with the **Open Positions** section
+   (Summary level is enough). Enable fields **Symbol**, **Position**
+   (quantity), **Asset Class**, and **Cost Basis Price**, set XML format, and
+   save it. Copy its **Query ID**.
+3. Enable **Flex Web Service** and generate a token.
+
+Add the values to `.env`:
+
+```bash
+IBKR_FLEX_TOKEN=...
+IBKR_FLEX_QUERY_ID=...
+```
+
+Run a sync manually:
+
+```bash
+make sync-ibkr
+# or
+scripts/run_ibkr_sync.sh
+```
+
+The sync replaces the enabled portfolio with current IBKR stock positions
+(quantity and average cost basis) and disables tickers no longer held. Stock
+settings and the watchlist are left untouched.
+
 ### Run as launchd service (macOS)
 
 ```bash
 ./scripts/install_launchd.sh
 ```
 
+This installs the main bot agent (`com.tastrabot.bot`, auto-restart) and the
+daily IBKR portfolio sync (`com.tastrabot.ibkr-sync`, runs at 00:15 local time
+so it lands after the US market close).
 Logs are written to `~/Library/Logs/tastrabot/`.
 
 ### Daily Digest (Local)

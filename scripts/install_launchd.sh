@@ -2,24 +2,36 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LABEL="com.tastrabot.bot"
-PLIST_PATH="$HOME/Library/LaunchAgents/$LABEL.plist"
+BOT_LABEL="com.tastrabot.bot"
+SYNC_LABEL="com.tastrabot.ibkr-sync"
+AGENTS_DIR="$HOME/Library/LaunchAgents"
 LOG_DIR="$HOME/Library/Logs/tastrabot"
-TEMPLATE="$ROOT_DIR/scripts/launchd/$LABEL.plist.template"
 
-mkdir -p "$HOME/Library/LaunchAgents" "$LOG_DIR"
+mkdir -p "$AGENTS_DIR" "$LOG_DIR"
 
-sed \
-  -e "s|__ROOT_DIR__|$ROOT_DIR|g" \
-  -e "s|__LOG_DIR__|$LOG_DIR|g" \
-  "$TEMPLATE" > "$PLIST_PATH"
+install_agent() {
+  local label="$1"
+  local template="$2"
+  local plist_path="$AGENTS_DIR/$label.plist"
+  sed \
+    -e "s|__ROOT_DIR__|$ROOT_DIR|g" \
+    -e "s|__LOG_DIR__|$LOG_DIR|g" \
+    "$template" > "$plist_path"
+  plutil -lint "$plist_path"
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$plist_path"
+  launchctl enable "gui/$(id -u)/$label"
+}
 
-plutil -lint "$PLIST_PATH"
+install_agent \
+  "$BOT_LABEL" \
+  "$ROOT_DIR/scripts/launchd/$BOT_LABEL.plist.template"
+launchctl kickstart -k "gui/$(id -u)/$BOT_LABEL"
 
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
-launchctl enable "gui/$(id -u)/$LABEL"
-launchctl kickstart -k "gui/$(id -u)/$LABEL"
+install_agent \
+  "$SYNC_LABEL" \
+  "$ROOT_DIR/scripts/launchd/$SYNC_LABEL.plist.template"
 
-echo "Installed and started $LABEL"
-echo "Logs: $LOG_DIR/bot.out.log, $LOG_DIR/bot.err.log"
+echo "Installed and started $BOT_LABEL"
+echo "Installed $SYNC_LABEL (runs daily at 00:15 local time, after US close)"
+echo "Logs: $LOG_DIR/bot.out.log, $LOG_DIR/bot.err.log, $LOG_DIR/ibkr-sync.*.log"

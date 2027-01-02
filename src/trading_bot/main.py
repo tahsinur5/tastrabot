@@ -13,6 +13,7 @@ from trading_bot.adapters.storage.factory import (
     build_store,
 )
 from trading_bot.adapters.storage.store import Store
+from trading_bot.broker.flex import FlexClient, FlexConfig, FlexError
 from trading_bot.commands.handlers import BotContext
 from trading_bot.config import Settings
 from trading_bot.observability.health import HealthState
@@ -22,6 +23,7 @@ from trading_bot.services.daily_digest import (
     DigestConfig,
     build_digest_text,
 )
+from trading_bot.services.ibkr_portfolio_sync import sync_portfolio_from_ibkr
 from trading_bot.services.price_poller import PollerProviders, run_price_poller
 from trading_bot.services.telegram_bot import TelegramBotConfig, run_telegram_bot
 
@@ -99,6 +101,11 @@ def main(argv: list[str] | None = None) -> int:
         default=24,
         help="Lookback window in hours for --digest (default: 24).",
     )
+    parser.add_argument(
+        "--sync-ibkr",
+        action="store_true",
+        help="Sync portfolio positions from IBKR Flex Web Service.",
+    )
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -171,6 +178,41 @@ def main(argv: list[str] | None = None) -> int:
             extra={"lookback_hours": args.digest_hours, "target": "logs"},
         )
         logger.info(digest)
+        return 0
+
+    if args.sync_ibkr:
+        if store is None:
+            logger.error(
+                "ibkr_sync_requires_storage",
+                extra={
+                    "hint": (
+                        "Use STORE_BACKEND=sqlite or set "
+                        "SUPABASE_URL and SUPABASE_SECRET_KEY."
+                    )
+                },
+            )
+            return 2
+        if not settings.ibkr_flex_token or not settings.ibkr_flex_query_id:
+            logger.error(
+                "ibkr_flex_not_configured",
+                extra={"hint": "Set IBKR_FLEX_TOKEN and IBKR_FLEX_QUERY_ID."},
+            )
+            return 2
+        client = FlexClient(
+            FlexConfig(
+                token=settings.ibkr_flex_token,
+                query_id=settings.ibkr_flex_query_id,
+            )
+        )
+        try:
+            sync_portfolio_from_ibkr(
+                store=store,
+                client=client,
+                logger=logger,
+            )
+        except FlexError as exc:
+            logger.error("ibkr_portfolio_sync_failed", extra={"error": str(exc)})
+            return 1
         return 0
 
     if settings.telegram_bot_token and settings.telegram_chat_id:

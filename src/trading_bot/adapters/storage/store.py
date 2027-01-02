@@ -12,6 +12,14 @@ class PortfolioRow:
     ticker: str
     quantity: float
     enabled: bool
+    avg_cost: float | None = None
+
+
+@dataclass(frozen=True)
+class PortfolioHolding:
+    ticker: str
+    quantity: float
+    avg_cost: float | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +62,19 @@ class Event:
 class Store(Protocol):
     def list_portfolio(self) -> list[PortfolioRow]: ...
 
+    def replace_portfolio(self, holdings: list[PortfolioHolding]) -> None: ...
+
     def list_wishlist(self) -> list[WishlistRow]: ...
+
+    def upsert_wishlist(
+        self,
+        ticker: str,
+        *,
+        target_price: float | None = None,
+        enabled: bool = True,
+    ) -> None: ...
+
+    def remove_wishlist(self, ticker: str) -> bool: ...
 
     def get_stock_settings(self, ticker: str) -> StockSettingsRow | None: ...
 

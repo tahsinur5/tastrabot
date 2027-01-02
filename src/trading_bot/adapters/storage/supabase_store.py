@@ -11,6 +11,7 @@ import httpx
 from trading_bot.adapters.storage.store import (
     Event,
     EventType,
+    PortfolioHolding,
     PortfolioRow,
     StockSettingsRow,
     Store,
@@ -33,7 +34,7 @@ class SupabaseStore(Store):
         rows = self._get_json(
             "rest/v1/portfolio",
             {
-                "select": "ticker,quantity,enabled",
+                "select": "ticker,quantity,avg_cost,enabled",
                 "enabled": "eq.true",
                 "order": "ticker.asc",
             },
@@ -43,9 +44,44 @@ class SupabaseStore(Store):
                 ticker=str(r["ticker"]).upper(),
                 quantity=float(r.get("quantity") or 0),
                 enabled=bool(r.get("enabled", True)),
+                avg_cost=(
+                    None if r.get("avg_cost") is None else float(r.get("avg_cost"))
+                ),
             )
             for r in rows
         ]
+
+    def replace_portfolio(self, holdings: list[PortfolioHolding]) -> None:
+        normalized = {
+            _normalize_ticker(holding.ticker): holding
+            for holding in holdings
+            if _normalize_ticker(holding.ticker)
+        }
+        existing_rows = self._get_json("rest/v1/portfolio", {"select": "ticker"})
+        existing = {str(r["ticker"]).upper() for r in existing_rows}
+        for ticker, holding in normalized.items():
+            payload: dict[str, Any] = {
+                "ticker": ticker,
+                "quantity": float(holding.quantity),
+                "enabled": True,
+            }
+            if holding.avg_cost is not None:
+                payload["avg_cost"] = float(holding.avg_cost)
+            self._send_json(
+                method="POST",
+                path="rest/v1/portfolio",
+                payload=payload,
+                query={"on_conflict": "ticker"},
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+        for ticker in existing - normalized.keys():
+            self._send_json(
+                method="PATCH",
+                path="rest/v1/portfolio",
+                payload={"enabled": False},
+                query={"ticker": f"eq.{ticker}"},
+                prefer="return=minimal",
+            )
 
     def list_wishlist(self) -> list[WishlistRow]:
         rows = self._get_json(
@@ -67,6 +103,43 @@ class SupabaseStore(Store):
                 )
             )
         return out
+
+    def upsert_wishlist(
+        self,
+        ticker: str,
+        *,
+        target_price: float | None = None,
+        enabled: bool = True,
+    ) -> None:
+        t = _normalize_ticker(ticker)
+        if not t:
+            raise ValueError("ticker must not be empty")
+        payload: dict[str, Any] = {"ticker": t, "enabled": enabled}
+        if target_price is not None:
+            payload["target_price"] = float(target_price)
+        self._send_json(
+            method="POST",
+            path="rest/v1/wishlist",
+            payload=payload,
+            query={"on_conflict": "ticker"},
+            prefer="resolution=merge-duplicates,return=minimal",
+        )
+
+    def remove_wishlist(self, ticker: str) -> bool:
+        t = _normalize_ticker(ticker)
+        if not t:
+            return False
+        raw = self._request(
+            method="DELETE",
+            path="rest/v1/wishlist",
+            query={"ticker": f"eq.{t}"},
+            headers={
+                **self._headers(),
+                "Prefer": "return=representation",
+            },
+        )
+        decoded = json.loads(raw.decode("utf-8")) if raw else []
+        return bool(decoded)
 
     def get_stock_settings(self, ticker: str) -> StockSettingsRow | None:
         t = ticker.upper()
@@ -187,6 +260,26 @@ class SupabaseStore(Store):
                 return False
             raise
 
+    def _send_json(
+        self,
+        *,
+        method: str,
+        path: str,
+        payload: dict[str, Any],
+        query: dict[str, str],
+        prefer: str,
+    ) -> None:
+        request_headers = self._headers()
+        request_headers["Content-Type"] = "application/json"
+        request_headers["Prefer"] = prefer
+        self._request(
+            method=method,
+            path=path,
+            query=query,
+            headers=request_headers,
+            content=json.dumps(payload).encode("utf-8"),
+        )
+
     def _get_json(self, path: str, query: dict[str, str]) -> list[dict[str, Any]]:
         data = self._request(
             method="GET",
@@ -261,6 +354,10 @@ class SupabaseStore(Store):
             raise SupabaseHttpError(
                 status=int(e.response.status_code), body=body
             ) from e
+
+
+def _normalize_ticker(ticker: str) -> str:
+    return ticker.strip().upper()
 
 
 def _row_to_stock_settings(r: dict[str, Any]) -> StockSettingsRow:

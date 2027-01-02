@@ -42,6 +42,8 @@ class Settings:
     ibkr_port: int = 4001
     ibkr_client_id: int = 1
     ibkr_trading_mode: str = "paper"  # "paper" | "live"
+    ibkr_flex_token: str | None = None
+    ibkr_flex_query_id: str | None = None
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> Settings:
@@ -92,6 +94,8 @@ class Settings:
                 env.get("IBKR_TRADING_MODE", cls.ibkr_trading_mode)
                 or cls.ibkr_trading_mode
             ).lower(),
+            ibkr_flex_token=env.get("IBKR_FLEX_TOKEN") or None,
+            ibkr_flex_query_id=env.get("IBKR_FLEX_QUERY_ID") or None,
         )
 
     def require(self, *names: str) -> None:
@@ -119,6 +123,8 @@ def _setting_to_env(setting_name: str) -> str:
         "ibkr_port": "IBKR_PORT",
         "ibkr_client_id": "IBKR_CLIENT_ID",
         "ibkr_trading_mode": "IBKR_TRADING_MODE",
+        "ibkr_flex_token": "IBKR_FLEX_TOKEN",
+        "ibkr_flex_query_id": "IBKR_FLEX_QUERY_ID",
     }
     return mapping.get(setting_name, setting_name.upper())
 

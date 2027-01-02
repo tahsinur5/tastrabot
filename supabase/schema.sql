@@ -4,9 +4,12 @@
 create table if not exists portfolio (
   ticker text primary key,
   quantity numeric not null default 0,
+  avg_cost numeric null,
   enabled boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+alter table portfolio add column if not exists avg_cost numeric null;
 
 create table if not exists wishlist (
   ticker text primary key,
@@ -60,4 +63,3 @@ create table if not exists reports (
   generated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
-

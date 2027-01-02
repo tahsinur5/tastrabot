@@ -20,7 +20,7 @@ class BotContext:
 
 TELEGRAM_COMMANDS: tuple[tuple[str, str], ...] = (
     ("portfolio", "List enabled portfolio tickers"),
-    ("watchlist", "List enabled watchlist tickers"),
+    ("watchlist", "List or edit watchlist tickers"),
     ("setstate", "Set ticker state: BUY, SELL, or WATCH"),
     ("setalert", "Set alerts for a ticker"),
     ("mute", "Mute or unmute a ticker, or all alerts"),
@@ -49,7 +49,7 @@ def handle_command(ctx: BotContext, text: str) -> str:
     if cmd == "/portfolio":
         return _portfolio_text(ctx)
     if cmd == "/watchlist":
-        return _watchlist_text(ctx)
+        return _watchlist(ctx, args)
     if cmd == "/setstate":
         return _set_state(ctx, args)
     if cmd == "/setalert":
@@ -68,6 +68,8 @@ def _help_text() -> str:
             "Commands:",
             "/portfolio — list enabled portfolio tickers",
             "/watchlist — list enabled watchlist tickers",
+            "/watchlist add TICKER [target]",
+            "/watchlist remove TICKER",
             "/setstate TICKER BUY|SELL|WATCH",
             "/setalert TICKER alert_pct huge_move_pct cooldown_minutes",
             "/mute TICKER on|off",
@@ -102,7 +104,10 @@ def _portfolio_text(ctx: BotContext) -> str:
         state = settings.state if settings else "WATCH"
         muted = settings.muted if settings else False
         muted_str = " (muted)" if muted else ""
-        lines.append(f"- {r.ticker}: qty={r.quantity:g}, state={state}{muted_str}")
+        cost_str = f", avg_cost={r.avg_cost:g}" if r.avg_cost is not None else ""
+        lines.append(
+            f"- {r.ticker}: qty={r.quantity:g}{cost_str}, " f"state={state}{muted_str}"
+        )
     return "\n".join(lines)
 
 
@@ -116,6 +121,44 @@ def _watchlist_text(ctx: BotContext) -> str:
         tgt = f"{r.target_price:g}" if r.target_price is not None else "n/a"
         lines.append(f"- {r.ticker}: target={tgt}")
     return "\n".join(lines)
+
+
+def _watchlist(ctx: BotContext, args: list[str]) -> str:
+    assert ctx.store is not None
+    if not args:
+        return _watchlist_text(ctx)
+
+    action = args[0].lower()
+    if action in {"add", "a"}:
+        if len(args) not in {2, 3}:
+            return "Usage: /watchlist add TICKER [target]"
+        ticker = args[1].strip().upper()
+        if not ticker:
+            return "Usage: /watchlist add TICKER [target]"
+        target_price: float | None = None
+        if len(args) == 3:
+            try:
+                target_price = float(args[2])
+            except ValueError:
+                return "Target must be a number. Example: /watchlist add NVDA 150"
+            if target_price <= 0:
+                return "Target must be > 0."
+        ctx.store.upsert_wishlist(ticker, target_price=target_price)
+        if target_price is None:
+            return f"Added {ticker} to watchlist."
+        return f"Added {ticker} to watchlist with target {target_price:g}."
+
+    if action in {"remove", "rm", "delete", "del"}:
+        if len(args) != 2:
+            return "Usage: /watchlist remove TICKER"
+        ticker = args[1].strip().upper()
+        if not ticker:
+            return "Usage: /watchlist remove TICKER"
+        if ctx.store.remove_wishlist(ticker):
+            return f"Removed {ticker} from watchlist."
+        return f"{ticker} is not in watchlist."
+
+    return "Usage: /watchlist [add TICKER [target] | remove TICKER]"
 
 
 def _set_state(ctx: BotContext, args: list[str]) -> str:
