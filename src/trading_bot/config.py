@@ -1,13 +1,33 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 def _to_int(value: str | None, *, default: int) -> int:
     if value is None or value == "":
         return default
     return int(value)
+
+
+def _parse_symbol_map(value: str | None) -> dict[str, str]:
+    if not value:
+        return {}
+    mapping: dict[str, str] = {}
+    for entry in value.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        if "=" not in entry:
+            raise ValueError(
+                "T212_SYMBOL_MAP must be comma-separated TICKER=SYMBOL pairs"
+            )
+        source, target = entry.split("=", 1)
+        source = source.strip().upper()
+        target = target.strip().upper()
+        if source and target:
+            mapping[source] = target
+    return mapping
 
 
 @dataclass(frozen=True)
@@ -44,6 +64,10 @@ class Settings:
     ibkr_trading_mode: str = "paper"  # "paper" | "live"
     ibkr_flex_token: str | None = None
     ibkr_flex_query_id: str | None = None
+
+    t212_api_key: str | None = None
+    t212_api_secret: str | None = None
+    t212_symbol_map: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> Settings:
@@ -96,6 +120,9 @@ class Settings:
             ).lower(),
             ibkr_flex_token=env.get("IBKR_FLEX_TOKEN") or None,
             ibkr_flex_query_id=env.get("IBKR_FLEX_QUERY_ID") or None,
+            t212_api_key=env.get("T212_API_KEY") or None,
+            t212_api_secret=env.get("T212_API_SECRET") or None,
+            t212_symbol_map=_parse_symbol_map(env.get("T212_SYMBOL_MAP")),
         )
 
     def require(self, *names: str) -> None:
@@ -125,6 +152,9 @@ def _setting_to_env(setting_name: str) -> str:
         "ibkr_trading_mode": "IBKR_TRADING_MODE",
         "ibkr_flex_token": "IBKR_FLEX_TOKEN",
         "ibkr_flex_query_id": "IBKR_FLEX_QUERY_ID",
+        "t212_api_key": "T212_API_KEY",
+        "t212_api_secret": "T212_API_SECRET",
+        "t212_symbol_map": "T212_SYMBOL_MAP",
     }
     return mapping.get(setting_name, setting_name.upper())
 

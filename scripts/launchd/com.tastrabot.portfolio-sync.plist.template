@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.tastrabot.ibkr-sync</string>
+  <string>com.tastrabot.portfolio-sync</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>__ROOT_DIR__/scripts/run_ibkr_sync.sh</string>
+    <string>__ROOT_DIR__/scripts/run_portfolio_sync.sh</string>
   </array>
   <key>WorkingDirectory</key>
   <string>__ROOT_DIR__</string>
@@ -19,8 +19,8 @@
     <integer>30</integer>
   </dict>
   <key>StandardOutPath</key>
-  <string>__LOG_DIR__/ibkr-sync.out.log</string>
+  <string>__LOG_DIR__/portfolio-sync.out.log</string>
   <key>StandardErrorPath</key>
-  <string>__LOG_DIR__/ibkr-sync.err.log</string>
+  <string>__LOG_DIR__/portfolio-sync.err.log</string>
 </dict>
 </plist>
